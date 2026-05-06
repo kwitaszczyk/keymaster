@@ -5,31 +5,10 @@ import LocalAuthentication
 
 let policy = LAPolicy.deviceOwnerAuthenticationWithBiometrics
 
-func setPassword(key: String, password: String) -> Bool {
-  let query: [String: Any] = [
-    kSecClass as String: kSecClassGenericPassword,
-    kSecAttrService as String: key,
-    kSecValueData as String: password
-  ]
-
-  let status = SecItemAdd(query as CFDictionary, nil)
-  return status == errSecSuccess
-}
-
-func deletePassword(key: String) -> Bool {
-let query: [String: Any] = [
-    kSecClass as String: kSecClassGenericPassword,
-    kSecAttrService as String: key,
-    kSecMatchLimit as String: kSecMatchLimitOne
-  ]
-  let status = SecItemDelete(query as CFDictionary)
-  return status == errSecSuccess
-}
-
 func getPassword(key: String) -> String? {
   let query: [String: Any] = [
     kSecClass as String: kSecClassGenericPassword,
-    kSecAttrService as String: key,
+    kSecAttrLabel as String: key,
     kSecMatchLimit as String: kSecMatchLimitOne,
     kSecReturnData as String: true
   ]
@@ -45,21 +24,16 @@ func getPassword(key: String) -> String? {
 }
 
 func usage() {
-  print("keymaster [get|set|delete] [key] [secret]")
+  print("keymaster-get key")
 }
 
 func main() {
   let inputArgs: [String] = Array(CommandLine.arguments.dropFirst())
-  if (inputArgs.count < 2 || inputArgs.count > 3) {
+  if (inputArgs.count != 1) {
     usage()
-    exit(EXIT_FAILURE) 
+    exit(EXIT_FAILURE)
   }
-  let action = inputArgs[0]
-  let key = inputArgs[1]
-  var secret = ""
-  if (action == "set" && inputArgs.count == 3) {
-    secret = inputArgs[2]
-  }
+  let key = inputArgs[0]
 
   let context = LAContext()
   context.touchIDAuthenticationAllowableReuseDuration = 0
@@ -70,53 +44,21 @@ func main() {
     exit(EXIT_FAILURE)
   }
 
-  if (action == "set") {
-    context.evaluatePolicy(policy, localizedReason: "set to your password") { success, error in
-      guard setPassword(key: key, password: secret) else {
-        print("Error setting password")
+  context.evaluatePolicy(policy, localizedReason: "access to your password") { success, error in
+    if success && error == nil {
+      guard let password = getPassword(key: key) else {
+        print("Error getting password")
         exit(EXIT_FAILURE)
       }
-      print("Key \(key) has been sucessfully set in the keychain")
+      print(password)
       exit(EXIT_SUCCESS)
+    } else {
+      let errorDescription = error?.localizedDescription ?? "Unknown error"
+      print("Error \(errorDescription)")
+      exit(EXIT_FAILURE)
     }
-    dispatchMain()
   }
-
-  if (action == "get") {
-    context.evaluatePolicy(policy, localizedReason: "access to your password") { success, error in
-      if success && error == nil {
-        guard let password = getPassword(key: key) else {
-          print("Error getting password")
-          exit(EXIT_FAILURE)
-        }
-        print(password)
-        exit(EXIT_SUCCESS)
-      } else {
-        let errorDescription = error?.localizedDescription ?? "Unknown error"
-        print("Error \(errorDescription)")
-        exit(EXIT_FAILURE)
-      }
-    }
-    dispatchMain()
-  }
-
-  if (action == "delete") {
-    context.evaluatePolicy(policy, localizedReason: "delete your password") { success, error in
-      if success && error == nil {
-        guard deletePassword(key: key) else {
-          print("Error deleting password")
-          exit(EXIT_FAILURE)
-        }
-        print("Key \(key) has been sucessfully deleted from the keychain")
-        exit(EXIT_SUCCESS)
-      } else {
-        let errorDescription = error?.localizedDescription ?? "Unknown error"
-        print("Error \(errorDescription)")
-        exit(EXIT_FAILURE)
-      }
-    }
-    dispatchMain()
-  }
+  dispatchMain()
 }
 
 main()
